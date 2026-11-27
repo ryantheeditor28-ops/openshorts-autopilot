@@ -22,3 +22,6 @@ venv/
 
 # Local run logs
 *.log
+
+# local test clone of the PO-token provider
+bgutil-provider/
