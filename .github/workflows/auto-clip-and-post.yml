@@ -25,6 +25,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
 
+    # PO-token provider for yt-dlp: on datacenter IPs, anonymous extraction
+    # with a valid PO token passes YouTube's "Sign in to confirm you're not a
+    # bot" check. The pip plugin (bgutil-ytdlp-pot-provider) auto-detects this
+    # server on 127.0.0.1:4416. NOTE: do NOT send account cookies alongside it
+    # unless that account is confirmed NOT to be in YouTube's SABR-only
+    # experiment (SABR-locked accounts return zero downloadable formats).
+    services:
+      bgutil:
+        image: brainicism/bgutil-ytdlp-pot-provider:latest
+        ports:
+          - 4416:4416
+
     steps:
       - name: Checkout (with state history for pushes)
         uses: actions/checkout@v4
@@ -112,8 +124,9 @@ jobs:
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
           FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
           META_GRAPH_VERSION: ${{ secrets.META_GRAPH_VERSION }}
-          # Anti-bot for yt-dlp (optional but recommended)
-          YOUTUBE_COOKIES: ${{ secrets.YOUTUBE_COOKIES }}
+          # Anti-bot for yt-dlp: PO tokens come from the bgutil service above.
+          # Account cookies are intentionally NOT passed (SABR-locked account);
+          # if you add them back, verify formats still resolve first.
           PROXY_URL: ${{ secrets.PROXY_URL }}
           YOLO_MODEL_PATH: ${{ github.workspace }}/models/yolov8n.pt
           OSAP_WORKDIR: ${{ github.workspace }}/work
