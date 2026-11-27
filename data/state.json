@@ -1,5 +1,20 @@
 {
   "version": 1,
-  "updated_at": null,
-  "videos": {}
+  "updated_at": "2026-11-27T22:38:41+00:00",
+  "videos": {
+    "HAnw168huqA": {
+      "video_id": "HAnw168huqA",
+      "first_seen": "2026-11-27T22:38:41+00:00",
+      "clips": [],
+      "url": "https://www.youtube.com/watch?v=HAnw168huqA",
+      "title": "Think Fast, Talk Smart: Communication Techniques",
+      "duration": 3500.0,
+      "source": "trending-podcasts",
+      "status": "failed",
+      "error": "OpenShorts exited with code 1. Last output:\nREASON: YouTube blocked the request or the download tooling is out of date.\n👇 SOLUTION FOR USER: download the video manually and use the 'Upload Video' tab.\nTechnical Details: [youtube] HAnw168huqA: Requested format is not available. Use --list-formats for a list of available formats\n\nTraceback (most recent call last):\n  File \"/home/runner/work/openshorts-autopilot/openshorts-autopilot/vendor/openshorts/main.py\", line 3290, in <module>\n    input_video, video_title = download_youtube_video(\n                               ^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/runner/work/openshorts-autopilot/openshorts-autopilot/vendor/openshorts/main.py\", line 1092, in download_youtube_video\n    return _download_youtube_video(url, output_dir, on_audio=on_audio,\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/runner/work/openshorts-autopilot/openshorts-autopilot/vendor/openshorts/main.py\", line 1670, in _download_youtube_video\n    raise last_err\n  File \"/home/runner/work/openshorts-autopilot/openshorts-autopilot/vendor/openshorts/main.py\", line 1547, in _download_youtube_video\n    sanitized_title = _attempt(ea, fmt, proxy, cookies)\n                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/runner/work/openshorts-autopilot/openshorts-autopilot/vendor/openshorts/main.py\", line 1416, in _attempt\n    ydl.process_ie_result(info, download=True)\n  File \"/opt/hostedtoolcache/Python/3.11.18/x64/lib/python3.11/site-packages/yt_dlp/YoutubeDL.py\", line 1943, in process_ie_result\n    ie_result = self.process_video_result(ie_result, download=download)\n                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/opt/hostedtoolcache/Python/3.11.18/x64/lib/python3.11/site-packages/yt_dlp/YoutubeDL.py\", line 3092, in process_video_result\n    raise ExtractorError(\nyt_dlp.utils.ExtractorError: [youtube] HAnw168huqA: Requested format is not available. Use --list-formats for a list of available formats\nJOB_CPU {\"wall_s\": 3.6, \"cpu_s\": 4.5, \"py_s\": 4.4, \"children_s\": 0.1, \"gpu_decode\": {\"gpu\": 0, \"fallback\": 0, \"skipped\": 0}, \"asr_device\": null, \"asr_wait_s\": 0.0, \"nvenc_wait_s\": 0, \"nvenc_waits\": 0}",
+      "processed_at": "2026-11-27T22:38:41Z",
+      "run_seconds": 9.7,
+      "dry_run": true
+    }
+  }
 }
