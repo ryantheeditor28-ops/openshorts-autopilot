@@ -59,34 +59,14 @@ jobs:
             ffmpeg libgl1 libglib2.0-0 libsm6 libxext6 libxrender1 \
             fontconfig fonts-liberation fonts-noto-core fonts-noto-color-emoji
 
-      # YouTube's "n challenge" + SABR streaming need a JS runtime (Deno) and
-      # a PO-token provider (Node script). Both match the upstream Dockerfile.
-      - name: Set up Node 22 (bgutil PO-token provider)
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-
+      # YouTube's "n challenge" needs a JS runtime for yt-dlp's challenge
+      # solver; without it every format goes missing (SABR experiment).
+      # Verified locally: Deno alone is sufficient (the bgutil PO-token
+      # plugin is installed too and degrades gracefully without its server).
       - name: Set up Deno (yt-dlp JS challenge runtime)
         uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-
-      - name: Restore bgutil PO-token provider
-        uses: actions/cache@v4
-        with:
-          path: bgutil-provider
-          key: bgutil-provider-v1
-
-      - name: Build bgutil PO-token provider
-        run: |
-          if [ ! -f bgutil-provider/server/build/generate_once.js ]; then
-            rm -rf bgutil-provider
-            git clone --depth 1 https://github.com/Brainicism/bgutil-ytdlp-pot-provider bgutil-provider
-            cd bgutil-provider/server
-            npm install --no-audit --no-fund
-            npx tsc
-          fi
-          test -f bgutil-provider/server/build/generate_once.js
 
       - name: Install Python deps
         run: |
@@ -136,7 +116,6 @@ jobs:
           YOUTUBE_COOKIES: ${{ secrets.YOUTUBE_COOKIES }}
           PROXY_URL: ${{ secrets.PROXY_URL }}
           YOLO_MODEL_PATH: ${{ github.workspace }}/models/yolov8n.pt
-          BGUTIL_SCRIPT_PATH: ${{ github.workspace }}/bgutil-provider/server/build/generate_once.js
           OSAP_WORKDIR: ${{ github.workspace }}/work
           OSAP_STATE: ${{ github.workspace }}/data/state.json
         run: |
