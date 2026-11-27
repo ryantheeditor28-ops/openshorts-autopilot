@@ -1,0 +1,138 @@
+name: Auto clip & post
+
+# Every 3 hours, offset from :00 to dodge runner-queue congestion.
+# Also runnable manually (Actions tab -> Auto clip & post -> Run workflow).
+on:
+  schedule:
+    - cron: '17 */3 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry run (clip + captions but do NOT post)'
+        type: boolean
+        default: false
+
+# Never overlap runs; and pushing state.json back must not retrigger [skip ci]
+concurrency:
+  group: auto-clip-and-post
+  cancel-in-progress: false
+
+permissions:
+  contents: write   # required for the state.json commit step
+
+jobs:
+  clip-and-post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout (with state history for pushes)
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11 (pip cache)
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Restore vendored OpenShorts (pinned)
+        uses: actions/cache@v4
+        with:
+          path: vendor/openshorts
+          key: openshorts-${{ hashFiles('config/openshorts_pin.txt') }}
+
+      - name: Bootstrap vendored OpenShorts
+        run: python scripts/bootstrap_openshorts.py
+
+      - name: Cache ML models (Whisper + YOLO)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/huggingface
+            models
+          key: ml-models-${{ runner.os }}-whisper-small-yolov8n
+
+      - name: Install system deps (ffmpeg, fonts, OpenCV libs)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ffmpeg libgl1 libglib2.0-0 libsm6 libxext6 libxrender1 \
+            fontconfig fonts-liberation fonts-noto-core fonts-noto-color-emoji
+
+      - name: Install Python deps
+        run: |
+          python -m pip install --upgrade pip
+          # 1) pipeline requirements (light)
+          pip install -r requirements.txt
+          # 2) CPU-only torch BEFORE the vendor lock (same pins as upstream Dockerfile)
+          pip install --index-url https://download.pytorch.org/whl/cpu \
+            torch==2.11.0 torchvision==0.26.0
+          # 3) the vendor's exact CPU lock; fall back to its requirements.txt
+          #    if a pinned version ever disappears from PyPI
+          pip install --no-deps -r vendor/openshorts/requirements-cpu.lock \
+            || pip install -r vendor/openshorts/requirements.txt
+          mkdir -p models
+
+      - name: Preflight (CLI sanity + deps importable)
+        run: |
+          python -c "import cv2, torch, faster_whisper, ultralytics, mediapipe; print('heavy deps OK')"
+          python cli.py --help
+          ffprobe -version | head -1
+
+      - name: Run pipeline (fetch -> clip -> post)
+        id: run
+        continue-on-error: true
+        env:
+          # AI provider for moment picking (required)
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          # Optional OpenAI-compatible alternative (e.g. Groq)
+          LLM_BASE_URL: ${{ secrets.LLM_BASE_URL }}
+          LLM_MODEL: ${{ secrets.LLM_MODEL }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          # YouTube Data API v3 (OAuth2)
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          # Meta Graph API (Instagram + Facebook)
+          META_ACCESS_TOKEN: ${{ secrets.META_ACCESS_TOKEN }}
+          FB_PAGE_ACCESS_TOKEN: ${{ secrets.FB_PAGE_ACCESS_TOKEN }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+          META_GRAPH_VERSION: ${{ secrets.META_GRAPH_VERSION }}
+          # Anti-bot for yt-dlp (optional but recommended)
+          YOUTUBE_COOKIES: ${{ secrets.YOUTUBE_COOKIES }}
+          PROXY_URL: ${{ secrets.PROXY_URL }}
+          YOLO_MODEL_PATH: ${{ github.workspace }}/models/yolov8n.pt
+          OSAP_WORKDIR: ${{ github.workspace }}/work
+          OSAP_STATE: ${{ github.workspace }}/data/state.json
+        run: |
+          DRY_FLAG=''
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.dry_run }}" = "true" ]; then
+            DRY_FLAG='--dry-run'
+          fi
+          python cli.py --limit 1 $DRY_FLAG
+
+      - name: Commit state.json (keeps repo + cron alive)
+        if: always()
+        env:
+          OSAP_STATE: ${{ github.workspace }}/data/state.json
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/state.json
+          if git diff --cached --quiet; then
+            echo "state.json unchanged - nothing to commit"
+          else
+            git commit -m "chore: update pipeline state [skip ci]"
+            git push
+          fi
+
+      - name: Cleanup leftover media (paranoia - work/ is gitignored anyway)
+        if: always()
+        run: rm -rf "${{ github.workspace }}/work" || true
+
+      - name: Fail job if the pipeline failed
+        if: steps.run.outcome == 'failure'
+        run: |
+          echo "The pipeline run failed (state.json has been committed with the error)."
+          exit 1

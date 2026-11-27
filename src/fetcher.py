@@ -1,0 +1,152 @@
+"""Source video discovery.
+
+Reads config/sources.yaml, lists candidate videos from trending searches,
+channels, playlists or single URLs via yt-dlp's flat (cheap, no download)
+extraction, and picks the next video that is not yet in data/state.json.
+
+About "trending": YouTube retired its Trending page (the old
+/feed/trending URL now redirects home and yt-dlp cannot read it anymore).
+The closest key-free approximation is a search for a topic filtered to
+recently-uploaded videos sorted by view count -- i.e. what is trending in
+that niche right now. That is what `type: trending` does.
+"""
+from __future__ import annotations
+
+import logging
+from typing import Any
+from urllib.parse import quote
+
+import yt_dlp
+
+log = logging.getLogger("fetcher")
+
+SEARCH_URL = "https://www.youtube.com/results"
+
+# `sp` filter encodings for /results (best-effort, verified against yt-dlp):
+#   CAMSAhAB          -> uploaded this week, sorted by view count
+#   CAMSAhABGgMQAw%3D%3D -> uploaded this month, sorted by view count
+PERIOD_SP = {
+    "week": "CAMSAhAB",
+    "month": "CAMSAhABGgMQAw%3D%3D",
+}
+
+
+class FetchError(RuntimeError):
+    """Every configured source failed to list candidates."""
+
+
+def _source_url(source: dict, defaults: dict) -> str:
+    url = (source.get("url") or "").strip()
+    if url:
+        return url
+    stype = (source.get("type") or "").strip().lower()
+    if stype in ("trending", "search"):
+        query = (source.get("query") or "").strip()
+        if not query:
+            raise ValueError(
+                f"Source '{source.get('name', '?')}' of type '{stype}' needs a 'query'."
+            )
+        period = (source.get("period") or "week").strip().lower()
+        sp = PERIOD_SP.get(period, PERIOD_SP["week"])
+        if stype == "search" or period == "any":
+            return f"{SEARCH_URL}?search_query={quote(query)}"
+        return f"{SEARCH_URL}?search_query={quote(query)}&sp={sp}"
+    raise ValueError(
+        f"Source '{source.get('name', '?')}' of type '{stype}' needs a 'url'."
+    )
+
+
+def _extract_flat(url: str, limit: int) -> list[dict]:
+    """Cheap no-download listing of a feed/playlist/URL via yt-dlp."""
+    opts: dict[str, Any] = {
+        "quiet": True,
+        "no_warnings": True,
+        "skip_download": True,
+        "extract_flat": "in_playlist",
+        "playlist_items": f"1:{max(1, limit)}",
+        "noplaylist": False,
+        "socket_timeout": 30,
+        "retries": 2,
+    }
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        info = ydl.extract_info(url, download=False)
+    if not info:
+        return []
+    entries = list(info.get("entries") or [])
+    # A bare video URL returns the video itself as `info`.
+    if not entries and info.get("id"):
+        entries = [info]
+    return [e for e in entries if isinstance(e, dict) and e.get("id")]
+
+
+def discover(source: dict, cfg: dict) -> list[dict]:
+    """Candidate videos for one source, filtered and normalized."""
+    defaults = cfg.get("defaults", {})
+    url = _source_url(source, defaults)
+    limit = int(defaults.get("max_results_per_source", 30))
+    min_dur = float(defaults.get("min_video_duration", 0))
+    max_dur = float(defaults.get("max_video_duration", 10**9))
+    excluded = [
+        k.lower()
+        for k in (source.get("exclude_keywords") or defaults.get("exclude_keywords") or [])
+        if isinstance(k, str)
+    ]
+
+    raw = _extract_flat(url, limit)
+    candidates: list[dict] = []
+    for entry in raw:
+        vid = str(entry.get("id") or "")
+        if not vid:
+            continue
+        if entry.get("live_status") in ("is_live", "is_upcoming") or entry.get("is_live"):
+            continue
+        title = (entry.get("title") or "").strip()
+        title_lower = title.lower()
+        if any(k in title_lower for k in excluded):
+            log.debug("Skipping '%s' (matched exclude_keywords)", title[:60])
+            continue
+        duration = entry.get("duration")
+        if duration is not None:
+            try:
+                duration = float(duration)
+            except (TypeError, ValueError):
+                duration = None
+            else:
+                if duration < min_dur or duration > max_dur:
+                    continue
+        candidates.append(
+            {
+                "video_id": vid,
+                "url": entry.get("url") or f"https://www.youtube.com/watch?v={vid}",
+                "title": title or vid,
+                "duration": duration,
+                "source": source.get("name") or "unnamed",
+            }
+        )
+    log.info("Source '%s': %d candidate(s) from %s", source.get("name"), len(candidates), url)
+    return candidates
+
+
+def next_unprocessed(cfg: dict, state) -> dict | None:
+    """First candidate video that state.json has never seen.
+
+    Raises FetchError only if *every* enabled source failed (so the caller
+    can surface a real problem); an empty but healthy feed returns None.
+    """
+    errors: list[str] = []
+    for source in cfg.get("sources", []):
+        if not source.get("enabled", True):
+            continue
+        try:
+            candidates = discover(source, cfg)
+        except Exception as exc:  # noqa: BLE001 - one bad source must not stop the rest
+            msg = f"source '{source.get('name')}': {type(exc).__name__}: {exc}"
+            log.warning("Discovery failed for %s", msg)
+            errors.append(msg)
+            continue
+        for candidate in candidates:
+            if not state.is_processed(candidate["video_id"]):
+                return candidate
+    if errors and len(errors) >= sum(1 for s in cfg.get("sources", []) if s.get("enabled", True)):
+        raise FetchError("; ".join(errors))
+    return None

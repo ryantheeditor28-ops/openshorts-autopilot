@@ -1,0 +1,8 @@
+# Pipeline dependencies (lightweight; the heavy OpenShorts ML stack is
+# installed separately by the GitHub Actions workflow from the vendored
+# repo's own pinned lock, see .github/workflows/auto-clip-and-post.yml).
+PyYAML>=6.0
+requests>=2.31
+python-dotenv>=1.0
+yt-dlp>=2025.1.1
+pytest>=8.0

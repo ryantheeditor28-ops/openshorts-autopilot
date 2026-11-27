@@ -1,0 +1,23 @@
+# Vendored OpenShorts (fetched by scripts/bootstrap_openshorts.py, cached in CI)
+vendor/
+
+# Working directory for raw downloads / renders (never commit binaries)
+work/
+
+# Whisper / YOLO model caches
+models/
+.cache/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Local secrets
+.env
+*.cookies.txt
+
+# Local run logs
+*.log

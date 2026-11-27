@@ -1,0 +1,87 @@
+# ---------------------------------------------------------------------------
+# Where videos come from and how clips are cut/posted.
+# ---------------------------------------------------------------------------
+# Source types:
+#   trending  - most-viewed videos matching `query`, filtered by recency
+#               (period: week | month). YouTube retired its Trending page in
+#               2025, so "trending" here = recent + high-view search results,
+#               the closest key-free approximation.
+#   search    - plain relevance search for `query` (no sort filter)
+#   channel   - a channel URL, ideally the /videos tab
+#   playlist  - a playlist URL
+#   video     - one specific video URL
+#
+# Sources are checked in order; the first video not yet present in
+# data/state.json is processed. One video per scheduled run.
+#
+# COPYRIGHT NOTE: reposting other people's content can get your channels
+# struck. Prefer sources you own or CC-licensed playlists, and keep
+# trending queries in niches likely to be safe/repostable.
+# ---------------------------------------------------------------------------
+
+defaults:
+  # Candidate pre-filter before downloading (seconds).
+  min_video_duration: 120      # need >= one 15 s clip + context
+  max_video_duration: 14400    # 4 h ceiling; longer sources are cut to max_source_minutes anyway
+  max_source_minutes: 20       # OpenShorts cuts the download after this many minutes (disk/time guard)
+  max_results_per_source: 30   # how many candidates to look at per source
+  exclude_keywords:            # skip titles matching any of these (copyright traps)
+    - "official music video"
+    - "vevo"
+    - "lyrics"
+  credit_source: true          # append "Source: <video url>" to captions
+  hashtags: ["#shorts", "#viral", "#fyp"]
+  platforms: ["youtube", "instagram", "facebook"]
+
+  # YouTube upload options
+  youtube_privacy: "public"    # public | unlisted | private
+  youtube_category_id: "22"    # 22 = People & Blogs
+
+pipeline:
+  # Whisper transcription on the CPU runner (small = good accuracy/speed balance)
+  whisper_model: "small"
+  whisper_device: "cpu"
+  whisper_compute: "int8"
+
+  # Deliverable constraints (Reels/Shorts compliant)
+  clip_min_seconds: 15
+  clip_max_seconds: 59
+  output_width: 1080
+  output_height: 1920
+
+  # Publisher polling
+  poll_timeout_seconds: 600
+  poll_interval_seconds: 10
+
+sources:
+  # Trending-in-niche discovery (enabled by default per your request).
+  # Change `query` to whatever niche you want to ride the wave of, and/or add
+  # more trending/search sources. Music-chart content is copyright-risky.
+  - name: trending-podcasts
+    type: trending
+    query: "podcast interview"
+    period: week           # week | month
+    enabled: true
+
+  # A second trending niche, checked if the first yields nothing new:
+  # - name: trending-interviews
+  #   type: trending
+  #   query: "interview highlights"
+  #   period: week
+  #   enabled: true
+
+  # Add your own channels/playlists below and set enabled: true, e.g.:
+  # - name: my-podcast
+  #   type: channel
+  #   url: https://www.youtube.com/@MyChannel/videos
+  #   enabled: true
+  #
+  # - name: cc-playlist
+  #   type: playlist
+  #   url: https://www.youtube.com/playlist?list=PLxxxxxxxx
+  #   enabled: true
+  #
+  # - name: one-off
+  #   type: video
+  #   url: https://www.youtube.com/watch?v=xxxxxxxxxxx
+  #   enabled: true
