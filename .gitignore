@@ -17,6 +17,7 @@ venv/
 
 # Local secrets
 .env
+.meta_setup.json
 *.cookies.txt
 
 # Local run logs
