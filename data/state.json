@@ -1,5 +1,20 @@
 {
   "version": 1,
-  "updated_at": null,
-  "videos": {}
+  "updated_at": "2026-11-27T23:03:03+00:00",
+  "videos": {
+    "HAnw168huqA": {
+      "video_id": "HAnw168huqA",
+      "first_seen": "2026-11-27T23:03:03+00:00",
+      "clips": [],
+      "url": "https://www.youtube.com/watch?v=HAnw168huqA",
+      "title": "Think Fast, Talk Smart: Communication Techniques",
+      "duration": 3500.0,
+      "source": "trending-podcasts",
+      "status": "failed",
+      "error": "OpenShorts exited with code 1. Last output:\n  File \"/home/runner/work/openshorts-autopilot/openshorts-autopilot/vendor/openshorts/main.py\", line 3290, in <module>\n    input_video, video_title = download_youtube_video(\n                               ^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/runner/work/openshorts-autopilot/openshorts-autopilot/vendor/openshorts/main.py\", line 1092, in download_youtube_video\n    return _download_youtube_video(url, output_dir, on_audio=on_audio,\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/runner/work/openshorts-autopilot/openshorts-autopilot/vendor/openshorts/main.py\", line 1670, in _download_youtube_video\n    raise last_err\n  File \"/home/runner/work/openshorts-autopilot/openshorts-autopilot/vendor/openshorts/main.py\", line 1547, in _download_youtube_video\n    sanitized_title = _attempt(ea, fmt, proxy, cookies)\n                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/runner/work/openshorts-autopilot/openshorts-autopilot/vendor/openshorts/main.py\", line 1367, in _attempt\n    info = ydl.extract_info(url, download=False, process=False)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/opt/hostedtoolcache/Python/3.11.18/x64/lib/python3.11/site-packages/yt_dlp/YoutubeDL.py\", line 1717, in extract_info\n    return self.__extract_info(url, self.get_info_extractor(key), download, extra_info, process)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/opt/hostedtoolcache/Python/3.11.18/x64/lib/python3.11/site-packages/yt_dlp/YoutubeDL.py\", line 1746, in wrapper\n    self.report_error(str(e), e.format_traceback())\n  File \"/opt/hostedtoolcache/Python/3.11.18/x64/lib/python3.11/site-packages/yt_dlp/YoutubeDL.py\", line 1162, in report_error\n    self.trouble(f'{self._format_err(\"ERROR:\", self.Styles.ERROR)} {message}', *args, **kwargs)\n  File \"/opt/hostedtoolcache/Python/3.11.18/x64/lib/python3.11/site-packages/yt_dlp/YoutubeDL.py\", line 1100, in trouble\n    raise DownloadError(message, exc_info if exc_info and exc_info[0] else sys.exc_info())\nyt_dlp.utils.DownloadError: ERROR: [youtube] HAnw168huqA: Sign in to confirm you’re not a bot. This helps protect our community. Use --cookies-from-browser or --cookies for the authentication. See  https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp  for how to manually pass cookies. Also see  https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies  for tips on effectively exporting YouTube cookies\nJOB_CPU {\"wall_s\": 2.2, \"cpu_s\": 3.8, \"py_s\": 3.7, \"children_s\": 0.1, \"gpu_decode\": {\"gpu\": 0, \"fallback\": 0, \"skipped\": 0}, \"asr_device\": null, \"asr_wait_s\": 0.0, \"nvenc_wait_s\": 0, \"nvenc_waits\": 0}",
+      "processed_at": "2026-11-27T23:03:03Z",
+      "run_seconds": 8.2,
+      "dry_run": true
+    }
+  }
 }
