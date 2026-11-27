@@ -47,6 +47,8 @@ def build_env(cfg: dict, limit: int) -> dict:
         "WHISPER_COMPUTE": str(pipeline.get("whisper_compute", "int8")),
         "TRANSCRIBE_BACKEND": "whisper",
         "FFMPEG_ENCODER": "x264",
+        # Burn the viral hook overlay like the OpenShorts dashboard default
+        "AUTO_HOOK": "1",
         # Exact clip count == --limit (OpenShorts honors pinned counts)
         "CLIP_TARGET_MIN": str(max(1, limit)),
         "CLIP_TARGET_MAX": str(max(1, limit)),

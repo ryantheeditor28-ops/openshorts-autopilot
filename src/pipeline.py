@@ -20,6 +20,15 @@ log = logging.getLogger("pipeline")
 
 
 def _setup_logging(verbose: bool) -> None:
+    # OpenShorts prints emoji; on Windows consoles (cp1252) our echo of its
+    # output would crash with UnicodeEncodeError. Force UTF-8 with fallbacks.
+    import sys
+
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, OSError):
+            pass
     level = logging.DEBUG if verbose else logging.INFO
     logging.basicConfig(
         level=level, format="%(asctime)s %(levelname)s %(name)s: %(message)s"

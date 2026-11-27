@@ -1,20 +1,5 @@
 {
   "version": 1,
-  "updated_at": "2026-11-27T21:30:47+00:00",
-  "videos": {
-    "HAnw168huqA": {
-      "video_id": "HAnw168huqA",
-      "first_seen": "2026-11-27T21:30:47+00:00",
-      "clips": [],
-      "url": "https://www.youtube.com/watch?v=HAnw168huqA",
-      "title": "Think Fast, Talk Smart: Communication Techniques",
-      "duration": 3500.0,
-      "source": "trending-podcasts",
-      "status": "failed",
-      "error": "UnicodeEncodeError: 'charmap' codec can't encode characters in position 125-136: character maps to <undefined>",
-      "processed_at": "2026-11-27T21:30:47Z",
-      "run_seconds": 9.3,
-      "dry_run": true
-    }
-  }
+  "updated_at": null,
+  "videos": {}
 }

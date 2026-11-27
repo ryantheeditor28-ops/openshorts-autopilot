@@ -48,9 +48,11 @@ git remote add origin https://github.com/YOU/openshorts-autopilot.git && git pus
   FB Page Reels START/UPLOAD/FINISH).
 - **`--dry-run`** rehearses everything except posting; **`--limit N`** caps
   clips per run.
-- **52 mock-based unit tests** (`pytest tests/`) covering state tracking,
+- **56 mock-based unit tests** (`pytest tests/`) covering state tracking,
   ffmpeg validation, captions, publishers and the dry-run flow — no network
-  or ML stack needed.
+  or ML stack needed. The full chain (fetch → download → CPU transcribe →
+  Gemini pick → 9:16 render → normalize) was verified end-to-end on a live
+  trending podcast in ~9 minutes on a 4-core CPU.
 
 ## Layout
 

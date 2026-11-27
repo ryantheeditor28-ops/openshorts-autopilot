@@ -281,6 +281,9 @@ copy .env.example .env                     # fill in your keys (never commit)
 # the heavy ML stack (only needed to actually clip locally):
 pip install --index-url https://download.pytorch.org/whl/cpu torch==2.11.0 torchvision==0.26.0
 pip install --no-deps -r vendor/openshorts/requirements-cpu.lock
+# pin the audio decoder the vendor's transcription expects (a newer av on
+# PyPI breaks its `metadata_errors` call; CI gets this from the lock):
+pip install av==18.1.0
 
 python cli.py --dry-run --limit 1          # full rehearsal, no posting
 python cli.py --limit 1                    # real run
