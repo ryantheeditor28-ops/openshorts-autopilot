@@ -1,14 +1,16 @@
 """Source video discovery.
 
 Reads config/sources.yaml, lists candidate videos from trending searches,
-channels, playlists or single URLs via yt-dlp's flat (cheap, no download)
-extraction, and picks the next video that is not yet in data/state.json.
+Reddit subreddits, channels, playlists or single URLs via cheap (no
+download) listings, and picks the next video that is not yet in
+data/state.json.
 
-About "trending": YouTube retired its Trending page (the old
-/feed/trending URL now redirects home and yt-dlp cannot read it anymore).
-The closest key-free approximation is a search for a topic filtered to
-recently-uploaded videos sorted by view count -- i.e. what is trending in
-that niche right now. That is what `type: trending` does.
+About "trending": YouTube retired its Trending page in 2025, and since
+2026 its player API hard-blocks every datacenter IP (GitHub Actions
+included) -- so `type: trending` (YouTube search) only works behind a
+residential proxy or a self-hosted runner. `type: reddit` is the
+cloud-friendly default: Reddit's public JSON lists posts and its media CDN
+serves downloads to datacenter IPs without a bot check.
 """
 from __future__ import annotations
 
@@ -16,11 +18,14 @@ import logging
 from typing import Any
 from urllib.parse import quote
 
+import requests
 import yt_dlp
 
 log = logging.getLogger("fetcher")
 
 SEARCH_URL = "https://www.youtube.com/results"
+REDDIT_LISTING = "https://www.reddit.com/r/{sub}/new.json?limit={limit}&raw_json=1"
+REDDIT_UA = "script:openshorts-autopilot:v1.0 (clip pipeline; contact via github issues)"
 
 # `sp` filter encodings for /results (best-effort, verified against yt-dlp):
 #   CAMSAhAB          -> uploaded this week, sorted by view count
@@ -79,9 +84,79 @@ def _extract_flat(url: str, limit: int) -> list[dict]:
     return [e for e in entries if isinstance(e, dict) and e.get("id")]
 
 
+def _list_reddit(source: dict, defaults: dict) -> list[dict]:
+    """Candidate video posts from a subreddit's public JSON (no API key).
+
+    Only native video posts (v.redd.it, which yt-dlp downloads and merges
+    into one mp4) are candidates; link posts to YouTube etc. are skipped.
+    """
+    sub = (source.get("subreddit") or "").strip().lstrip("/r/").lstrip("r/").strip()
+    if not sub:
+        raise ValueError(
+            f"Source '{source.get('name', '?')}' of type 'reddit' needs a 'subreddit'."
+        )
+    limit = int(defaults.get("max_results_per_source", 30))
+    url = REDDIT_LISTING.format(sub=sub, limit=min(max(limit, 1), 100))
+    response = requests.get(url, headers={"User-Agent": REDDIT_UA}, timeout=30)
+    if response.status_code == 429:
+        raise RuntimeError("reddit rate-limited the listing request (HTTP 429)")
+    response.raise_for_status()
+    payload = response.json()
+    children = (payload.get("data") or {}).get("children") or []
+
+    min_dur = float(defaults.get("min_video_duration", 0))
+    max_dur = float(defaults.get("max_video_duration", 10**9))
+    excluded = [
+        k.lower()
+        for k in (source.get("exclude_keywords") or defaults.get("exclude_keywords") or [])
+        if isinstance(k, str)
+    ]
+
+    candidates: list[dict] = []
+    for child in children:
+        post = child.get("data") or {}
+        if post.get("stickied") or post.get("pinned"):
+            continue
+        video = (post.get("secure_media") or {}).get("reddit_video") \
+            or (post.get("media") or {}).get("reddit_video")
+        if not video and post.get("crosspost_parent_list"):
+            parents = post["crosspost_parent_list"]
+            if parents:
+                video = ((parents[0].get("secure_media") or {}).get("reddit_video")
+                         or (parents[0].get("media") or {}).get("reddit_video"))
+                if video and not post.get("permalink"):
+                    continue
+        if not video:
+            continue  # image/link/text post - not a downloadable native video
+        title = (post.get("title") or "").strip()
+        if any(k in title.lower() for k in excluded):
+            continue
+        duration = video.get("duration")
+        try:
+            duration = float(duration) if duration is not None else None
+        except (TypeError, ValueError):
+            duration = None
+        if duration is not None and not (min_dur <= duration <= max_dur):
+            continue
+        vid = "t3_" + str(post.get("id") or "")
+        candidates.append({
+            "video_id": vid,
+            "url": "https://www.reddit.com" + (post.get("permalink") or f"/comments/{post.get('id')}"),
+            "title": title or vid,
+            "duration": duration,
+            "source": source.get("name") or "unnamed",
+        })
+    log.info("Source '%s': %d candidate(s) from r/%s",
+             source.get("name"), len(candidates), sub)
+    return candidates
+
+
 def discover(source: dict, cfg: dict) -> list[dict]:
     """Candidate videos for one source, filtered and normalized."""
     defaults = cfg.get("defaults", {})
+    stype = (source.get("type") or "").strip().lower()
+    if stype == "reddit":
+        return _list_reddit(source, defaults)
     url = _source_url(source, defaults)
     limit = int(defaults.get("max_results_per_source", 30))
     min_dur = float(defaults.get("min_video_duration", 0))

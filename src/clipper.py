@@ -16,7 +16,9 @@ import pathlib
 import re
 import subprocess
 import sys
-from typing import Callable
+from typing import Any, Callable
+
+import yt_dlp
 
 log = logging.getLogger("clipper")
 
@@ -73,6 +75,49 @@ def build_env(cfg: dict, limit: int) -> dict:
     return env
 
 
+def _is_youtube(url: str) -> bool:
+    return "youtube.com/" in url or "youtu.be/" in url
+
+
+def pre_download(video: dict, outdir: pathlib.Path) -> pathlib.Path:
+    """Download a non-YouTube source (Reddit etc.) with yt-dlp.
+
+    Reddit's media CDN serves datacenter IPs without a bot check, which is
+    what makes cloud-only operation possible. Returns the local file path.
+    """
+    outdir.mkdir(parents=True, exist_ok=True)
+    safe_title = re.sub(r"[^\w\- ]", "", (video.get("title") or "source"))[:60].strip() or "source"
+    opts: dict[str, Any] = {
+        "quiet": True,
+        "no_warnings": True,
+        "outtmpl": str(outdir / (safe_title + ".%(ext)s")),
+        "format": "bv*[height<=1080]+ba/b",
+        "merge_output_format": "mp4",
+        "socket_timeout": 30,
+        "retries": 3,
+    }
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        ydl.extract_info(video["url"], download=True)
+    files = sorted(
+        (p for p in outdir.iterdir() if p.suffix.lower() in (".mp4", ".mkv", ".webm", ".mov")),
+        key=lambda p: p.stat().st_size,
+        reverse=True,
+    )
+    if not files:
+        raise ClipError(f"pre-download produced no media file for {video['url']}")
+    return files[0]
+
+
+def build_main_cmd(video: dict, outdir: pathlib.Path, input_file: pathlib.Path | None) -> list[str]:
+    """The vendored pipeline command: -u for YouTube URLs, -i for local files
+    pre-downloaded from other platforms (main.py refuses non-YouTube URLs)."""
+    if input_file is not None:
+        return [sys.executable, "main.py", "-i", str(input_file),
+                "-o", str(outdir), "--format", "vertical"]
+    return [sys.executable, "main.py", "-u", video["url"],
+            "-o", str(outdir), "--format", "vertical"]
+
+
 def run_openshorts(
     video: dict,
     outdir: pathlib.Path,
@@ -81,20 +126,22 @@ def run_openshorts(
     vendor_dir: pathlib.Path,
     on_line: Callable[[str], None] | None = None,
 ) -> tuple[MetaDict, dict[int, str]]:
-    """Run vendor main.py for one video URL.
+    """Run vendor main.py for one video.
 
-    Returns (metadata, ready_map) where ready_map maps the 0-based clip
-    index announced via ``CLIP_READY`` to the deliverable filename in
+    YouTube URLs go straight to main.py (its own download machinery).
+    Other platforms (Reddit) are pre-downloaded here and passed as a local
+    file. Returns (metadata, ready_map) where ready_map maps the 0-based
+    clip index announced via ``CLIP_READY`` to the deliverable filename in
     ``outdir`` (the captioned/hooked render, not the clean reframe).
     """
     outdir.mkdir(parents=True, exist_ok=True)
-    cmd = [
-        sys.executable,
-        "main.py",
-        "-u", video["url"],
-        "-o", str(outdir),
-        "--format", "vertical",
-    ]
+    input_file = None
+    if not _is_youtube(video["url"]):
+        log.info("Non-YouTube source: pre-downloading via yt-dlp (%s)", video["url"])
+        input_file = pre_download(video, outdir)
+        log.info("Pre-downloaded to %s (%.1f MB)",
+                 input_file.name, input_file.stat().st_size / 1e6)
+    cmd = build_main_cmd(video, outdir, input_file)
     env = os.environ.copy()
     env.update(build_env(cfg, limit))
 

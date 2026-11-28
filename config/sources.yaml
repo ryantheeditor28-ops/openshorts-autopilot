@@ -2,21 +2,24 @@
 # Where videos come from and how clips are cut/posted.
 # ---------------------------------------------------------------------------
 # Source types:
-#   trending  - most-viewed videos matching `query`, filtered by recency
-#               (period: week | month). YouTube retired its Trending page in
-#               2025, so "trending" here = recent + high-view search results,
-#               the closest key-free approximation.
-#   search    - plain relevance search for `query` (no sort filter)
+#   reddit    - native video posts from a subreddit (NO API key needed; the
+#               ONLY source type that works cloud-only - Reddit's media CDN
+#               does not bot-check datacenter IPs, unlike YouTube's player
+#               API). Videos are downloaded via yt-dlp and handed to
+#               OpenShorts as local files.
+#   trending  - YouTube search sorted by recent views (needs a residential
+#               proxy or the self-hosted runner - YouTube bot-checks GitHub's
+#               datacenter IPs; re-enable once youtube-cloud-probe turns green)
+#   search    - plain relevance YouTube search for `query`
 #   channel   - a channel URL, ideally the /videos tab
 #   playlist  - a playlist URL
-#   video     - one specific video URL
+#   video     - one specific video URL (any platform yt-dlp supports)
 #
 # Sources are checked in order; the first video not yet present in
 # data/state.json is processed. One video per scheduled run.
 #
 # COPYRIGHT NOTE: reposting other people's content can get your channels
-# struck. Prefer sources you own or CC-licensed playlists, and keep
-# trending queries in niches likely to be safe/repostable.
+# struck. Prefer sources you own or CC-licensed content.
 # ---------------------------------------------------------------------------
 
 defaults:
@@ -54,19 +57,36 @@ pipeline:
   poll_interval_seconds: 10
 
 sources:
-  # Trending-in-niche discovery (enabled by default per your request).
-  # Change `query` to whatever niche you want to ride the wave of, and/or add
-  # more trending/search sources. Music-chart content is copyright-risky.
-  - name: trending-podcasts
-    type: trending
-    query: "podcast interview"
-    period: week           # week | month
+  # Reddit native-video posts - the cloud-friendly default. Swap the
+  # subreddits for whatever niche you want to post from; the pipeline takes
+  # the first video it hasn't seen yet.
+  - name: reddit-unexpected
+    type: reddit
+    subreddit: unexpected
     enabled: true
 
-  # A second trending niche, checked if the first yields nothing new:
-  # - name: trending-interviews
+  - name: reddit-sipstea
+    type: reddit
+    subreddit: SipsTea
+    enabled: true
+
+  - name: reddit-therewasanattempt
+    type: reddit
+    subreddit: therewasanattempt
+    enabled: true
+
+  # Podcast-clip niche (smaller, but closest to the original YouTube plan):
+  # - name: reddit-podcastclips
+  #   type: reddit
+  #   subreddit: PodcastClips
+  #   enabled: true
+
+  # YouTube trending - RE-ENABLE ONLY when .github/workflows/
+  # youtube-cloud-probe.yml turns green (needs a residential proxy or
+  # yt-dlp fixing datacenter blocks; see that workflow):
+  # - name: trending-podcasts
   #   type: trending
-  #   query: "interview highlights"
+  #   query: "podcast interview"
   #   period: week
   #   enabled: true
 

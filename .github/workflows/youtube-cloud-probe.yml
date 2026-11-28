@@ -1,0 +1,54 @@
+name: YouTube cloud download probe
+
+# WEEKLY LOTTERY TICKET: tests whether YouTube downloads work from GitHub's
+# datacenter IPs again (yt-dlp nightlies are actively fixing SABR and the
+# datacenter bot checks). While red, sources.yaml must keep YouTube sources
+# disabled. The moment this goes GREEN: re-enable the `trending` sources in
+# config/sources.yaml and the pipeline self-hosts nothing - it just works.
+on:
+  schedule:
+    - cron: '7 9 * * 1'   # Mondays 09:07 UTC
+  workflow_dispatch:
+
+concurrency:
+  group: youtube-cloud-probe
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Install yt-dlp nightly + challenge runtime
+        run: |
+          pip install --upgrade --pre "yt-dlp[default]" bgutil-ytdlp-pot-provider
+          curl -fsSL https://deno.land/install.sh | DENO_INSTALL=/usr/local sh
+
+      - name: Probe (download 1MB of a public CC video, anonymous)
+        id: probe
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          yt-dlp --version
+          # Big Buck Bunny (Blender, CC-BY): permanently public, 720p mp4.
+          yt-dlp -f "18" -o probe.mp4 --no-playlist \
+            "https://www.youtube.com/watch?v=aqz-KE-bpKQ" 2>&1 | tail -5
+          SIZE=$(stat -c %s probe.mp4 2>/dev/null || echo 0)
+          echo "downloaded bytes: $SIZE"
+          if [ "$SIZE" -lt 1000000 ]; then
+            echo "::error::YouTube still blocks datacenter downloads"
+            exit 1
+          fi
+          echo "DOWNLOAD WORKS FROM DATACENTER - YouTube sources can be re-enabled!"
+
+      - name: Report
+        if: steps.probe.outcome == 'success'
+        run: |
+          echo "### ✅ YouTube cloud downloads WORK again" >> $GITHUB_STEP_SUMMARY
+          echo "Re-enable the \`trending\` sources in config/sources.yaml and push." >> $GITHUB_STEP_SUMMARY
+
+      - name: Fail while blocked (red = still blocked, green = re-enable YouTube)
+        if: steps.probe.outcome == 'failure'
+        run: |
+          echo "### ⛔ Still blocked (expected)" >> $GITHUB_STEP_SUMMARY
+          exit 1

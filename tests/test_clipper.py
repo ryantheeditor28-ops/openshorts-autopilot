@@ -105,3 +105,42 @@ def test_find_metadata_parses_json(tmp_path):
 
 def test_find_metadata_missing(tmp_path):
     assert clipper.find_metadata(tmp_path) is None
+
+
+def test_is_youtube():
+    assert clipper._is_youtube("https://www.youtube.com/watch?v=x")
+    assert clipper._is_youtube("https://youtu.be/x")
+    assert not clipper._is_youtube("https://www.reddit.com/r/x/comments/abc/")
+
+
+def test_build_main_cmd_youtube_uses_url(tmp_path):
+    video = {"url": "https://www.youtube.com/watch?v=x"}
+    cmd = clipper.build_main_cmd(video, tmp_path, None)
+    assert "-u" in cmd and "https://www.youtube.com/watch?v=x" in cmd
+    assert "-i" not in cmd
+
+
+def test_build_main_cmd_non_youtube_uses_local_file(tmp_path):
+    video = {"url": "https://www.reddit.com/r/x/comments/abc/"}
+    src = tmp_path / "source.mp4"
+    src.write_bytes(b"x")
+    cmd = clipper.build_main_cmd(video, tmp_path, src)
+    assert "-i" in cmd and str(src) in cmd
+    assert "-u" not in cmd
+
+
+def test_pre_download_picks_largest_media(monkeypatch, tmp_path):
+    (tmp_path / "a.jpg").write_bytes(b"img")
+    (tmp_path / "clip.mp4").write_bytes(b"v" * 10)
+    (tmp_path / "other.mp4").write_bytes(b"v" * 2)
+
+    class FakeYDL:
+        def __init__(self, opts): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def extract_info(self, url, download=True): return {"id": "abc"}
+
+    monkeypatch.setattr(clipper.yt_dlp, "YoutubeDL", FakeYDL)
+    video = {"url": "https://www.reddit.com/r/x/comments/abc/", "title": "My Clip!"}
+    path = clipper.pre_download(video, tmp_path)
+    assert path.name == "clip.mp4"  # largest media file, sanitized title unused by fake ydl

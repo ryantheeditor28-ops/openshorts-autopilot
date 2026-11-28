@@ -79,6 +79,77 @@ def test_exclude_keywords_filter_titles(monkeypatch):
     assert [c["video_id"] for c in candidates] == ["k1"]
 
 
+# ---------------------------------------------------------------------------
+# Reddit sources
+# ---------------------------------------------------------------------------
+
+def _reddit_payload():
+    def post(pid, title, kind, duration=120, stickied=False):
+        data = {"id": pid, "title": title, "permalink": f"/comments/{pid}",
+                "stickied": stickied, "pinned": False}
+        if kind == "video":
+            data["secure_media"] = {"reddit_video": {"duration": duration, "fallback_url": "https://v.redd.it/x"}}
+        elif kind == "crosspost":
+            data["crosspost_parent_list"] = [{"media": {"reddit_video": {"duration": duration}}}]
+        return {"data": data}
+    return {"data": {"children": [
+        {"data": {}},  # malformed child -> skipped
+        post("aaa1", "Great clip", "video", 95),
+        post("aaa2", "Pinned announcement", "video", 300, stickied=True),
+        post("aaa3", "Crossposted clip", "crosspost", 200),
+        post("aaa4", "Too short", "video", 10),
+        post("aaa5", "Just an image", "image"),
+        post("aaa6", "Blocked word clip", "video", 150),
+    ]}}
+
+
+def test_reddit_listing_parses_and_filters(monkeypatch):
+    class FakeResp:
+        status_code = 200
+        def raise_for_status(self): pass
+        def json(self): return _reddit_payload()
+
+    captured = {}
+    def fake_get(url, headers=None, timeout=None):
+        captured["url"] = url
+        captured["ua"] = headers.get("User-Agent")
+        return FakeResp()
+
+    monkeypatch.setattr(fetcher.requests, "get", fake_get)
+    cfg = {"defaults": {"min_video_duration": 30, "max_video_duration": 2700,
+                        "exclude_keywords": ["blocked word"],
+                        "max_results_per_source": 30},
+           "sources": [{"name": "r", "type": "reddit", "subreddit": "unexpected"}]}
+    candidates = fetcher.discover(cfg["sources"][0], cfg)
+
+    ids = [c["video_id"] for c in candidates]
+    assert ids == ["t3_aaa1", "t3_aaa3"]  # pinned, too-short, image, excluded all skipped
+    assert all(c["url"].startswith("https://www.reddit.com/comments/") for c in candidates)
+    assert "reddit.com/r/unexpected/new.json" in captured["url"]
+    assert "openshorts-autopilot" in captured["ua"]  # descriptive UA (reddit 429s default ones)
+
+
+def test_reddit_requires_subreddit():
+    with pytest.raises(ValueError, match="subreddit"):
+        fetcher.discover({"name": "r", "type": "reddit"}, {"defaults": {}})
+
+
+def test_next_unprocessed_works_across_reddit_sources(monkeypatch, tmp_path):
+    payload = _reddit_payload()
+    class FakeResp:
+        status_code = 200
+        def raise_for_status(self): pass
+        def json(self): return payload
+    monkeypatch.setattr(fetcher.requests, "get", lambda *a, **k: FakeResp())
+    cfg = {"defaults": {"min_video_duration": 30, "max_video_duration": 2700},
+           "sources": [{"name": "r1", "type": "reddit", "subreddit": "unexpected"},
+                       {"name": "r2", "type": "reddit", "subreddit": "SipsTea"}]}
+    st = State(tmp_path / "state.json")
+    st.mark_video("t3_aaa1", status="published")
+    video = fetcher.next_unprocessed(cfg, st)
+    assert video["video_id"] == "t3_aaa3"
+
+
 def test_next_unprocessed_skips_seen(mock_extract, tmp_path):
     st = State(tmp_path / "state.json")
     st.mark_video("vid_b", status="published")
