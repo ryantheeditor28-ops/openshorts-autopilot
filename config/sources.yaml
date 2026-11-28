@@ -31,7 +31,7 @@ defaults:
     - "lyrics"
   credit_source: true          # append "Source: <video url>" to captions
   hashtags: ["#shorts", "#viral", "#fyp"]
-  platforms: ["youtube", "instagram", "facebook"]
+  platforms: ["instagram", "facebook"]
 
   # YouTube upload options
   youtube_privacy: "public"    # public | unlisted | private
