@@ -24,8 +24,13 @@ import yt_dlp
 log = logging.getLogger("fetcher")
 
 SEARCH_URL = "https://www.youtube.com/results"
-REDDIT_LISTING = "https://www.reddit.com/r/{sub}/new.json?limit={limit}&raw_json=1"
-REDDIT_UA = "script:openshorts-autopilot:v1.0 (clip pipeline; contact via github issues)"
+OAUTH_TOKEN_URL = "https://www.reddit.com/api/v1/access_token"
+REDDIT_API = "https://oauth.reddit.com"
+REDDIT_UA = "windows:openshorts-autopilot:v1.0 (personal clip pipeline; operator-authored)"
+# Reddit 403-walls anonymous/scripted traffic from datacenter IPs; a free
+# "script" app (client_id + secret, app-only client_credentials grant) goes
+# through. Same pattern as grand6-loop's proven reddit_ingest.
+_token_cache: dict[str, Any] = {"token": None, "expires": 0.0}
 
 # `sp` filter encodings for /results (best-effort, verified against yt-dlp):
 #   CAMSAhAB          -> uploaded this week, sorted by view count
@@ -84,20 +89,54 @@ def _extract_flat(url: str, limit: int) -> list[dict]:
     return [e for e in entries if isinstance(e, dict) and e.get("id")]
 
 
+def _reddit_token() -> str:
+    """App-only OAuth token from REDDIT_CLIENT_ID/REDDIT_CLIENT_SECRET."""
+    import os
+    import time
+
+    if _token_cache["token"] and time.time() < _token_cache["expires"] - 60:
+        return _token_cache["token"]
+    cid = os.environ.get("REDDIT_CLIENT_ID", "")
+    secret = os.environ.get("REDDIT_CLIENT_SECRET", "")
+    if not (cid and secret):
+        raise RuntimeError(
+            "Reddit source needs free API credentials: create a 'script' app at "
+            "reddit.com/prefs/apps and set REDDIT_CLIENT_ID / REDDIT_CLIENT_SECRET "
+            "(see SETUP.md). Reddit 403-blocks anonymous requests from datacenter IPs."
+        )
+    response = requests.post(
+        OAUTH_TOKEN_URL,
+        auth=(cid, secret),
+        data={"grant_type": "client_credentials"},
+        headers={"User-Agent": REDDIT_UA},
+        timeout=30,
+    )
+    if response.status_code != 200:
+        raise RuntimeError(f"reddit token failed: HTTP {response.status_code}: {response.text[:120]}")
+    payload = response.json()
+    _token_cache["token"] = payload["access_token"]
+    _token_cache["expires"] = time.time() + int(payload.get("expires_in", 3600))
+    return _token_cache["token"]
+
+
 def _list_reddit(source: dict, defaults: dict) -> list[dict]:
-    """Candidate video posts from a subreddit's public JSON (no API key).
+    """Candidate video posts from a subreddit via the OAuth JSON API.
 
     Only native video posts (v.redd.it, which yt-dlp downloads and merges
     into one mp4) are candidates; link posts to YouTube etc. are skipped.
     """
+    import os
+    import time
+
     sub = (source.get("subreddit") or "").strip().lstrip("/r/").lstrip("r/").strip()
     if not sub:
         raise ValueError(
             f"Source '{source.get('name', '?')}' of type 'reddit' needs a 'subreddit'."
         )
     limit = int(defaults.get("max_results_per_source", 30))
-    url = REDDIT_LISTING.format(sub=sub, limit=min(max(limit, 1), 100))
-    response = requests.get(url, headers={"User-Agent": REDDIT_UA}, timeout=30)
+    url = f"{REDDIT_API}/r/{sub}/new?limit={min(max(limit, 1), 100)}"
+    headers = {"User-Agent": REDDIT_UA, "Authorization": f"bearer {_reddit_token()}"}
+    response = requests.get(url, headers=headers, timeout=30)
     if response.status_code == 429:
         raise RuntimeError("reddit rate-limited the listing request (HTTP 429)")
     response.raise_for_status()

@@ -100,6 +100,10 @@ jobs:
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
           FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
           META_GRAPH_VERSION: ${{ secrets.META_GRAPH_VERSION }}
+          # Reddit free script app (source listing; reddit 403s anonymous
+          # datacenter requests - see SETUP.md)
+          REDDIT_CLIENT_ID: ${{ secrets.REDDIT_CLIENT_ID }}
+          REDDIT_CLIENT_SECRET: ${{ secrets.REDDIT_CLIENT_SECRET }}
           # Optional yt-dlp escape hatches (unused for reddit sources)
           YOUTUBE_COOKIES: ${{ secrets.YOUTUBE_COOKIES }}
           PROXY_URL: ${{ secrets.PROXY_URL }}

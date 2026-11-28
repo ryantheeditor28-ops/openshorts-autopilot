@@ -307,6 +307,7 @@ On Windows, a config-error run stops safely before consuming a video
 | Secret | Required for | Notes |
 |---|---|---|
 | `GEMINI_API_KEY` | clipping (AI moments/titles/hooks) | free at aistudio.google.com |
+| `REDDIT_CLIENT_ID` + `REDDIT_CLIENT_SECRET` | Reddit source listing | free "script" app at reddit.com/prefs/apps |
 | `YT_CLIENT_ID` | YouTube Shorts | from OAuth Desktop client |
 | `YT_CLIENT_SECRET` | YouTube Shorts | from OAuth Desktop client |
 | `YT_REFRESH_TOKEN` | YouTube Shorts | via `scripts/get_youtube_token.py` |

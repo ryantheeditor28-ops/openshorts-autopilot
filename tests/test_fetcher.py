@@ -103,7 +103,29 @@ def _reddit_payload():
     ]}}
 
 
-def test_reddit_listing_parses_and_filters(monkeypatch):
+@pytest.fixture
+def reddit_auth(monkeypatch):
+    """App-only OAuth: fake the token POST, set credentials, reset cache."""
+    monkeypatch.setenv("REDDIT_CLIENT_ID", "test-cid")
+    monkeypatch.setenv("REDDIT_CLIENT_SECRET", "test-secret")
+    fetcher._token_cache.update({"token": None, "expires": 0.0})
+
+    class FakeTokenResp:
+        status_code = 200
+        text = ""
+        def json(self): return {"access_token": "tok-1", "expires_in": 3600}
+
+    captured = {}
+    def fake_post(url, auth=None, data=None, headers=None, timeout=None):
+        captured["auth"] = auth
+        captured["grant"] = (data or {}).get("grant_type")
+        return FakeTokenResp()
+
+    monkeypatch.setattr(fetcher.requests, "post", fake_post)
+    return captured
+
+
+def test_reddit_listing_parses_and_filters(monkeypatch, reddit_auth):
     class FakeResp:
         status_code = 200
         def raise_for_status(self): pass
@@ -112,6 +134,7 @@ def test_reddit_listing_parses_and_filters(monkeypatch):
     captured = {}
     def fake_get(url, headers=None, timeout=None):
         captured["url"] = url
+        captured["auth"] = headers.get("Authorization")
         captured["ua"] = headers.get("User-Agent")
         return FakeResp()
 
@@ -125,8 +148,11 @@ def test_reddit_listing_parses_and_filters(monkeypatch):
     ids = [c["video_id"] for c in candidates]
     assert ids == ["t3_aaa1", "t3_aaa3"]  # pinned, too-short, image, excluded all skipped
     assert all(c["url"].startswith("https://www.reddit.com/comments/") for c in candidates)
-    assert "reddit.com/r/unexpected/new.json" in captured["url"]
-    assert "openshorts-autopilot" in captured["ua"]  # descriptive UA (reddit 429s default ones)
+    assert "oauth.reddit.com/r/unexpected/new" in captured["url"]
+    assert captured["auth"] == "bearer tok-1"
+    assert reddit_auth["auth"] == ("test-cid", "test-secret")
+    assert reddit_auth["grant"] == "client_credentials"
+    assert "openshorts-autopilot" in captured["ua"]
 
 
 def test_reddit_requires_subreddit():
@@ -134,12 +160,20 @@ def test_reddit_requires_subreddit():
         fetcher.discover({"name": "r", "type": "reddit"}, {"defaults": {}})
 
 
-def test_next_unprocessed_works_across_reddit_sources(monkeypatch, tmp_path):
-    payload = _reddit_payload()
+def test_reddit_requires_credentials(monkeypatch):
+    monkeypatch.delenv("REDDIT_CLIENT_ID", raising=False)
+    monkeypatch.delenv("REDDIT_CLIENT_SECRET", raising=False)
+    fetcher._token_cache.update({"token": None, "expires": 0.0})
+    with pytest.raises(RuntimeError, match="REDDIT_CLIENT_ID"):
+        fetcher.discover({"name": "r", "type": "reddit", "subreddit": "x"},
+                         {"defaults": {}})
+
+
+def test_next_unprocessed_works_across_reddit_sources(monkeypatch, reddit_auth, tmp_path):
     class FakeResp:
         status_code = 200
         def raise_for_status(self): pass
-        def json(self): return payload
+        def json(self): return _reddit_payload()
     monkeypatch.setattr(fetcher.requests, "get", lambda *a, **k: FakeResp())
     cfg = {"defaults": {"min_video_duration": 30, "max_video_duration": 2700},
            "sources": [{"name": "r1", "type": "reddit", "subreddit": "unexpected"},
