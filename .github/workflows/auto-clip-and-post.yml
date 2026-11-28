@@ -1,10 +1,14 @@
 name: Auto clip & post
 
-# Every 3 hours, offset from :00 to dodge runner-queue congestion.
+# SCHEDULE PAUSED (2026-11-28): YouTube hard-blocks GitHub's datacenter IPs
+# at the player API, so every scheduled run burned account requests and
+# marked videos failed. Re-enable the cron right after adding the
+# PROXY_URL secret (residential proxy) - the vendor routes
+# direct -> static -> paid automatically.
 # Also runnable manually (Actions tab -> Auto clip & post -> Run workflow).
 on:
-  schedule:
-    - cron: '17 */3 * * *'
+  # schedule:
+  #   - cron: '17 */3 * * *'
   workflow_dispatch:
     inputs:
       dry_run:
