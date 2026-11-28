@@ -19,6 +19,7 @@ venv/
 .env
 .meta_setup.json
 *.cookies.txt
+firefox_youtube_cookies.txt
 
 # Local run logs
 *.log
