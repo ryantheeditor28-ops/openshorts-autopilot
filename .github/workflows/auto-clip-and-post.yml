@@ -25,8 +25,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
 
-    # (PO tokens are produced in-process by the bgutil script via
-    # BGUTIL_SCRIPT_PATH below - no service container needed.)
+    # PO-token provider for yt-dlp as a sidecar service: the pip plugin
+    # (bgutil-ytdlp-pot-provider, installed below) auto-detects it on
+    # 127.0.0.1:4416. Combined with valid account cookies this unlocks
+    # SABR-locked accounts on datacenter IPs (verified locally: cookies +
+    # PO tokens restore direct formats; cookies alone do not).
+    services:
+      bgutil:
+        image: brainicism/bgutil-ytdlp-pot-provider:latest
+        ports:
+          - 4416:4416
 
     steps:
       - name: Checkout (with state history for pushes)
@@ -62,37 +70,13 @@ jobs:
             ffmpeg libgl1 libglib2.0-0 libsm6 libxext6 libxrender1 \
             fontconfig fonts-liberation fonts-noto-core fonts-noto-color-emoji
 
-      # YouTube's "n challenge" needs a JS runtime (Deno) and the GVS-bind
-      # experiment needs PO tokens (bgutil script). Both match the upstream
-      # Dockerfile; verified end-to-end locally with a SABR-locked account:
-      # Deno solves the challenge, bgutil PO tokens unlock direct formats.
-      - name: Set up Node 22 (bgutil PO-token provider)
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-
+      # YouTube's "n challenge" needs a JS runtime for yt-dlp's challenge
+      # solver; without it every format goes missing (SABR experiment).
+      # PO tokens come from the bgutil service container above.
       - name: Set up Deno (yt-dlp JS challenge runtime)
         uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-
-      - name: Restore bgutil PO-token provider
-        uses: actions/cache@v4
-        with:
-          path: bgutil-provider
-          key: bgutil-provider-26475e9
-
-      - name: Build bgutil PO-token provider (pinned commit)
-        run: |
-          if [ ! -f bgutil-provider/server/build/generate_once.js ]; then
-            rm -rf bgutil-provider
-            git clone https://github.com/Brainicism/bgutil-ytdlp-pot-provider bgutil-provider
-            git -C bgutil-provider checkout 26475e9d3665b972c4aeb83b4dbaafcf64b88438
-            cd bgutil-provider/server
-            npm install --no-audit --no-fund
-            npx tsc
-          fi
-          test -f bgutil-provider/server/build/generate_once.js
 
       - name: Install Python deps
         run: |
@@ -139,9 +123,9 @@ jobs:
           FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
           META_GRAPH_VERSION: ${{ secrets.META_GRAPH_VERSION }}
           # Anti-bot for yt-dlp: account cookies + bgutil PO tokens
-          # (BGUTIL_SCRIPT_PATH) together unlock SABR-locked accounts.
+          # (auto-detected on 127.0.0.1:4416) together unlock
+          # SABR-locked accounts on datacenter IPs.
           YOUTUBE_COOKIES: ${{ secrets.YOUTUBE_COOKIES }}
-          BGUTIL_SCRIPT_PATH: ${{ github.workspace }}/bgutil-provider/server/build/generate_once.js
           PROXY_URL: ${{ secrets.PROXY_URL }}
           YOLO_MODEL_PATH: ${{ github.workspace }}/models/yolov8n.pt
           OSAP_WORKDIR: ${{ github.workspace }}/work
