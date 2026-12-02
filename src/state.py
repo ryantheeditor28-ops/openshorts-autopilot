@@ -75,6 +75,10 @@ class State:
     def get(self, video_id: str) -> dict | None:
         return self.data["videos"].get(video_id)
 
+    def last_posted_at(self) -> str | None:
+        """ISO-8601 UTC timestamp of the last successful publish, if any."""
+        return self.data.get("last_posted_at")
+
     # -- mutations ----------------------------------------------------------
     def mark_video(self, video_id: str, **fields: Any) -> dict:
         entry = self.data["videos"].setdefault(
@@ -92,3 +96,7 @@ class State:
     def record_clip(self, video_id: str, clip: dict) -> None:
         entry = self.mark_video(video_id)
         entry["clips"].append(clip)
+
+    def record_published(self, when: str | None = None) -> None:
+        """Note when an upload last went out (drives the cadence gate)."""
+        self.data["last_posted_at"] = when or _now()

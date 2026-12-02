@@ -7,6 +7,7 @@ so the next run never repeats work.
 """
 from __future__ import annotations
 
+import datetime as _dt
 import logging
 import shutil
 import time
@@ -42,6 +43,28 @@ def run(cfg: dict | None = None, *, limit: int = 1, dry_run: bool = False,
     cfg = cfg or config.load_config()
     st = state.State(config.state_path(cfg))
     started = time.time()
+
+    # ---- cadence gate -------------------------------------------------------
+    # One upload every `defaults.min_post_gap_h` hours no matter how often the
+    # workflow is dispatched (the external scheduler fires every ~3h, in
+    # pairs). Dry runs bypass the gate so testing always works.
+    if not dry_run:
+        gap_h = float((cfg.get("defaults") or {}).get("min_post_gap_h", 0) or 0)
+        last_posted = st.last_posted_at()
+        if gap_h > 0 and last_posted:
+            try:
+                last_dt = _dt.datetime.fromisoformat(last_posted)
+                if last_dt.tzinfo is None:
+                    last_dt = last_dt.replace(tzinfo=_dt.timezone.utc)
+                waited_h = (_dt.datetime.now(_dt.timezone.utc) - last_dt).total_seconds() / 3600.0
+            except ValueError:
+                log.warning("Unparseable last_posted_at %r - cadence gate skipped", last_posted)
+            else:
+                if waited_h < gap_h:
+                    log.info("Cadence gate: last upload %.1fh ago, min gap %.0fh - "
+                             "next upload in %.1fh. Nothing to do this run.",
+                             waited_h, gap_h, gap_h - waited_h)
+                    return 0
 
     # Preflight: catch configuration errors BEFORE consuming a video, so a
     # missing API key does not burn the best candidate in state.json.
@@ -145,6 +168,8 @@ def run(cfg: dict | None = None, *, limit: int = 1, dry_run: bool = False,
             status = "published"
         else:
             status, error = "post_failed", "every platform failed or was skipped"
+        if status == "published":
+            st.record_published()
     except clipper.ClipError as exc:
         status, error = "failed", str(exc)
         log.error("Clipping failed for %s: %s", video["video_id"], exc)

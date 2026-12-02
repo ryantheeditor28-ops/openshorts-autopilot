@@ -35,6 +35,7 @@ defaults:
   credit_source: true          # append "Source: <video url>" to captions
   hashtags: ["#shorts", "#viral", "#fyp"]
   platforms: ["instagram", "facebook"]
+  min_post_gap_h: 48           # cadence gate: one upload every 2 days
 
   # YouTube upload options
   youtube_privacy: "public"    # public | unlisted | private
